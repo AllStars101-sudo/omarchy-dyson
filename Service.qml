@@ -38,7 +38,11 @@ Item {
 
   property bool refreshInFlight: false
   property var historyHandle: null
+  property string historyKey: ""
+  property var historySink: null
   property var activeRequests: []
+  property var pendingServices: ({})
+  property int maxPendingServices: 16
 
   // --- configuration ------------------------------------------------------
 
@@ -81,10 +85,27 @@ Item {
   function abortAllRequests() {
     let list = root.activeRequests.slice()
     root.activeRequests = []
+    root.pendingServices = ({})
     root.refreshInFlight = false
     root.historyHandle = null
+    root.historyKey = ""
+    root.historySink = null
     for (let i = 0; i < list.length; i++) {
       list[i].cancel()
+    }
+  }
+
+  function drainPendingServices() {
+    if (!root.ready) return
+    while (root.activeRequests.length < root.maxConcurrentRequests) {
+      let keys = Object.keys(root.pendingServices)
+      if (!keys.length) return
+      let key = keys[0]
+      let item = root.pendingServices[key]
+      let next = {}
+      for (let i = 1; i < keys.length; i++) next[keys[i]] = root.pendingServices[keys[i]]
+      root.pendingServices = next
+      dispatchService(item.domain, item.service, item.data)
     }
   }
 
@@ -128,6 +149,9 @@ Item {
         let cb = onSettle
         onSettle = null
         cb()
+      }
+      if (Object.keys(root.pendingServices).length > 0) {
+        Qt.callLater(root.drainPendingServices)
       }
     }
 
@@ -201,14 +225,29 @@ Item {
     root.phase = "error"
   }
 
-  function callService(domain, service, data) {
-    if (!root.ready) return
-    request("POST", "/api/services/" + domain + "/" + service, data || {}, function() {
+  function dispatchService(domain, service, data) {
+    return request("POST", "/api/services/" + domain + "/" + service, data || {}, function() {
       // Dyson acknowledges over MQTT a beat after HA returns, so refreshing on
       // the same tick would read back the stale value and undo the optimistic
       // update the panel has already drawn.
       settleTimer.restart()
     }, false, { timeoutMs: root.pollTimeoutMs, maxBytes: root.smallMaxBytes })
+  }
+
+  function callService(domain, service, data) {
+    if (!root.ready) return
+    if (dispatchService(domain, service, data)) return
+    // Concurrency cap reached (e.g. fast slider drag against a slow server):
+    // coalesce by target command so the user's latest intent runs as soon as
+    // a slot frees up rather than being silently dropped.
+    let payload = data || ({})
+    let key = domain + "/" + service + ":" + String(payload.entity_id || payload.device_id || "")
+    let keys = Object.keys(root.pendingServices)
+    if (!(key in root.pendingServices) && keys.length >= root.maxPendingServices) return
+    let next = {}
+    for (let i = 0; i < keys.length; i++) next[keys[i]] = root.pendingServices[keys[i]]
+    next[key] = { domain: domain, service: service, data: payload }
+    root.pendingServices = next
   }
 
   function refresh() {
@@ -275,23 +314,41 @@ Item {
 
   function fetchHistory(entity, hours, onPoints) {
     if (!entity) return
+    let key = String(entity) + "|" + String(hours)
+    // Preserve an in-flight history request for the same entity and window so
+    // the 2s open-panel state poll never aborts a slower recorder query.
+    if (root.historyHandle && root.historyKey === key) {
+      if (root.historySink) root.historySink.fn = onPoints
+      return
+    }
     if (root.historyHandle) {
       let prev = root.historyHandle
       root.historyHandle = null
+      root.historyKey = ""
+      root.historySink = null
       prev.cancel()
     }
     let start = new Date(Date.now() - hours * 3600 * 1000).toISOString()
+    let sink = { fn: onPoints }
     let handle = null
     handle = request("GET", "/api/history/period/" + start
               + "?filter_entity_id=" + entity + "&minimal_response&no_attributes",
-      null, function(data) { onPoints(Dyson.parseHistory(data)) }, false, {
+      null, function(data) {
+        if (sink.fn) sink.fn(Dyson.parseHistory(data))
+      }, false, {
         timeoutMs: root.historyTimeoutMs,
         maxBytes: root.historyMaxBytes,
         onSettle: function() {
-          if (root.historyHandle === handle) root.historyHandle = null
+          if (root.historyHandle === handle) {
+            root.historyHandle = null
+            root.historyKey = ""
+            root.historySink = null
+          }
         }
       })
     root.historyHandle = handle
+    root.historyKey = handle ? key : ""
+    root.historySink = handle ? sink : null
   }
 
   // --- credentials --------------------------------------------------------
