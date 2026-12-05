@@ -114,6 +114,8 @@ describe("status line", () => {
     assert.match(View.statusLine(model({ fanOn: false })), /— off/)
     assert.match(View.statusLine(model({ heating: true, targetTemp: 22.4 })),
       /heating to 22°C · speed 5/)
+    assert.match(View.statusLine(model({ heating: true, targetTemp: NaN })),
+      /heating · speed 5/)
   })
 
   test("temperature and PM2.5 are appended only when present", () => {
@@ -659,5 +661,71 @@ describe("a fan that is off", () => {
 
   test("a heater keeps Off/Fan/Heat, which is how it is turned back on", () => {
     assert.equal(View.sections(off()).climate, true)
+  })
+})
+
+describe("telemetry & setup presentation", () => {
+  test("airQualityBadge maps WHO bands onto labels and tones", () => {
+    assert.deepEqual(View.airQualityBadge("good"), { label: "Good", tone: "accent" })
+    assert.deepEqual(View.airQualityBadge("fair"), { label: "Fair", tone: "normal" })
+    assert.deepEqual(View.airQualityBadge("poor"), { label: "Poor", tone: "warning" })
+    assert.deepEqual(View.airQualityBadge("bad"), { label: "Bad", tone: "urgent" })
+    assert.equal(View.airQualityBadge("unknown"), null)
+    assert.equal(View.airQualityBadge(""), null)
+  })
+
+  test("filterFraction clamps percentage readings and rejects blanks", () => {
+    assert.equal(View.filterFraction(""), -1)
+    assert.equal(View.filterFraction(NaN), -1)
+    assert.equal(View.filterFraction("0"), 0)
+    assert.equal(View.filterFraction("65"), 0.65)
+    assert.equal(View.filterFraction("140"), 1)
+    assert.equal(View.filterFraction("-5"), 0)
+  })
+
+  test("tempDeltaLabel describes heating difference cleanly", () => {
+    assert.equal(View.tempDeltaLabel(NaN, 22), "")
+    assert.equal(View.tempDeltaLabel(22, NaN), "")
+    assert.equal(View.tempDeltaLabel(22.1, 22), "At target")
+    assert.equal(View.tempDeltaLabel(20.2, 22), "+1.8°C to target")
+    assert.equal(View.tempDeltaLabel(23.5, 22), "-1.5°C over target")
+  })
+
+  test("relativeTimeLabel formats chart hover timestamps", () => {
+    assert.equal(View.relativeTimeLabel(""), "")
+    assert.equal(View.relativeTimeLabel(-500), "now")
+    assert.equal(View.relativeTimeLabel(30 * 1000), "now")
+    assert.equal(View.relativeTimeLabel(12 * 60 * 1000), "12m ago")
+    assert.equal(View.relativeTimeLabel(3 * 3600 * 1000), "3h ago")
+    assert.equal(View.relativeTimeLabel(48 * 3600 * 1000), "2d ago")
+  })
+
+  test("barMetricPreview matches each display option", () => {
+    assert.equal(View.barMetricPreview("Fan speed"), "󰈐  7")
+    assert.equal(View.barMetricPreview("PM2.5"), "󰈐  4")
+    assert.equal(View.barMetricPreview("None"), "󰈐")
+  })
+
+  test("attentionBanner surfaces unconfigured, errored, or empty states", () => {
+    assert.equal(View.attentionBanner(model()), null)
+    assert.equal(View.attentionBanner(model({ everLoaded: false, fanEntity: "" })), null)
+
+    const unconf = View.attentionBanner(model({ configured: false }))
+    assert.equal(unconf.tab, "connection")
+    assert.equal(unconf.error, false)
+
+    const err = View.attentionBanner(model({ lastError: "Token rejected" }))
+    assert.equal(err.body, "Token rejected")
+    assert.equal(err.error, true)
+
+    const none = View.attentionBanner(model({ fanEntity: "" }))
+    assert.equal(none.title, "No Dyson found")
+    assert.equal(none.error, false)
+  })
+
+  test("quickUrlPresets supplies common Home Assistant defaults", () => {
+    const presets = View.quickUrlPresets()
+    assert.ok(presets.length >= 2)
+    assert.ok(presets.every(p => p.startsWith("http://")))
   })
 })

@@ -4,7 +4,7 @@ Control Dyson purifiers, fans, heaters and humidifiers from the Omarchy bar,
 through Home Assistant.
 
 <p align="center">
-  <img src="preview.png" alt="The Dyson Air panel showing mode, speed, a row of mode icons, airflow, a sleep timer, a PM2.5 graph, air quality readings and a collapsed Extras section" width="420">
+  <img src="preview.png" alt="The revamped Dyson Air panel showing the animated turbine header, gliding mode bar, speed dial, mode tile dock, airflow and sweep chips, sleep timer, interactive PM2.5 area chart, telemetry cards with filter progress bar, and collapsible diagnostics" width="420">
 </p>
 
 > Not affiliated with, sponsored by, or endorsed by Dyson, the Home Assistant
@@ -12,7 +12,7 @@ through Home Assistant.
 
 ## Requirements
 
-- Omarchy 4 (`schemaVersion: 1` plugin API)
+- Omarchy 4.5 / 4.6+ (`schemaVersion: 1` plugin API, Qt 6.12+)
 - Home Assistant with the [hass-dyson](https://github.com/cmgrayb/hass-dyson)
   integration (install through HACS, search "Dyson")
 - `secret-tool` (libsecret) with a running keyring daemon. Omarchy ships
@@ -54,13 +54,11 @@ Removing the plugin does not remove your token from the keyring. The
 | Bar, left click | Open the panel (or settings, if not yet connected) |
 | Bar, middle click | Toggle power |
 | Bar, scroll | Speed up / down |
-| Panel | Off / Fan / Heat, target temperature, humidity, speed |
-| Panel | Focused / diffused airflow, front / back direction |
-| Panel | Oscillation, sweep width, tilt |
-| Panel | Night mode, auto mode, sleep timer |
-| Panel | Heating mode, water hardness |
-| Panel | PM2.5 graph, air quality readings, filter life |
-| Panel | Extras: faults, filters, connection, schedule, continuous monitoring, firmware auto-update, filter reset |
+| Panel | Gliding Off / Fan / Heat segmented bar, target temperature with live delta, humidity, stepped speed dial |
+| Panel | Equal-width mode tile dock (oscillation, night mode, auto mode, front/back airflow), sweep width, tilt, sleep timer |
+| Panel | Interactive smooth PM2.5 area chart with hover scrub & WHO 15 µg/m³ guideline, WHO air quality badge, metric tiles & filter progress bar |
+| Panel | Smoothly expanding Extras & diagnostics: faults, filters, connection, schedule, continuous monitoring, firmware auto-update, two-step filter reset |
+| Keyboard | `j`/`k` navigate, `h`/`l` adjust, `Enter`/`Space` activate, `p` power, `o` oscillate, `n` night, `a` auto, `e` extras, `r` refresh, `s` settings |
 
 Every one of those is drawn only when the device has it. Nothing is greyed out;
 a control that cannot act is not there. For the same reason, everything that
@@ -211,7 +209,7 @@ npm test
 npm run coverage  # tests + the 100% gate
 npm run lint        # manifest, cross-file symbols, QML syntax
 npm run lint:strict # the above plus full qmllint semantics (needs Omarchy)
-npm run check     # all three, as CI runs them
+npm run check     # tests, 100% coverage, lint, and offscreen QML tests
 ```
 
 No dependencies. `package.json` exists only for the scripts.

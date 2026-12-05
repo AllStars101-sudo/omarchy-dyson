@@ -1,14 +1,11 @@
 import QtQuick
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
-// Caption on the left, a wrapping row of chips on the right.
-//
-// Not Ui/ButtonGroup: that lays its chips out in a single Row, so a model
-// offering five sweep presets pushes the last one past the panel edge and the
-// panel cannot widen to suit whichever model has the longest option list. The
-// chips here are direct children of a Flow, so they wrap to a second line
-// instead of falling off.
+// Caption on the left, a wrapping row of pill chips on the right.
+// Uses a Flow so models with many sweep or tilt presets wrap cleanly inside
+// the panel width without overflowing.
 Item {
   id: root
 
@@ -17,26 +14,40 @@ Item {
   property var options: []
   property string value: ""
   property bool actionable: true
+  property bool hasCursor: false
   property real gap: Style.space(8)
-  // Tighter than the kit default, so a caption plus four or five chips fits the
-  // panel width without wrapping one chip onto a line of its own.
-  property real chipPadding: Style.space(8)
-  property real captionWidth: Style.space(64)
+  property real chipPadding: Style.space(9)
+  property real captionWidth: Style.space(66)
+
+  readonly property color foreground: root.bar ? root.bar.foreground : Commons.Color.foreground
+  readonly property color background: root.bar ? root.bar.background : Commons.Color.background
+  readonly property color accent: Commons.Color.accent
+  readonly property string fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
   signal changed(string value)
+  signal rowHovered()
 
-  implicitHeight: Math.max(caption.implicitHeight, chips.implicitHeight)
+  implicitHeight: Math.max(caption.implicitHeight, chips.implicitHeight) + Style.space(2)
+
+  CursorSurface {
+    anchors.fill: parent
+    hasCursor: root.hasCursor
+    foreground: root.foreground
+    accent: root.accent
+  }
 
   Text {
     id: caption
+    textFormat: Text.PlainText
     anchors.left: parent.left
+    anchors.leftMargin: Style.space(6)
     anchors.verticalCenter: parent.verticalCenter
     width: Math.min(root.captionWidth, implicitWidth)
     text: root.label
-    color: root.bar ? root.bar.foreground : Color.foreground
-    opacity: 0.7
+    color: root.foreground
+    opacity: 0.68
     elide: Text.ElideRight
-    font.family: root.bar ? root.bar.fontFamily : Style.font.family
+    font.family: root.fontFamily
     font.pixelSize: Style.font.caption
     font.bold: true
   }
@@ -46,37 +57,75 @@ Item {
     anchors.left: caption.right
     anchors.leftMargin: root.gap
     anchors.right: parent.right
+    anchors.rightMargin: Style.space(6)
     anchors.verticalCenter: parent.verticalCenter
     spacing: Style.space(4)
 
     Repeater {
       model: root.options
 
-      // The Button sits inside a plain Item rather than being the delegate
-      // itself. qmllint does not model Repeater's injected `modelData` for a
-      // component defined in a .qml file, so a Button delegate reports its own
-      // required property as unfilled and fails every use site of ChipsRow.
-      // An Item delegate is the shape the linter understands.
       Item {
+        id: delegateRoot
         required property var modelData
-        implicitWidth: chip.implicitWidth
-        implicitHeight: chip.implicitHeight
+        readonly property bool isSelected: root.value === String(delegateRoot.modelData.value || "")
+        implicitWidth: chipSurface.implicitWidth
+        implicitHeight: chipSurface.implicitHeight
 
-        Button {
-          id: chip
+        BorderSurface {
+          id: chipSurface
           anchors.centerIn: parent
-          text: parent.modelData.label
-          bordered: true
-          horizontalPadding: root.chipPadding
-          selected: root.value === parent.modelData.value
-          enabled: root.actionable
-          opacity: root.actionable ? 1 : 0.4
-          foreground: root.bar ? root.bar.foreground : Color.foreground
-          background: root.bar ? root.bar.background : Color.background
-          fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-          onClicked: root.changed(parent.modelData.value)
+          implicitWidth: chipText.implicitWidth + root.chipPadding * 2
+          implicitHeight: chipText.implicitHeight + Style.space(8)
+          radius: Style.cornerRadius > 0 ? Style.cornerRadius : Style.space(6)
+          opacity: root.actionable ? 1 : 0.42
+          color: chipMouse.pressed
+            ? Util.alpha(root.accent, 0.22)
+            : (delegateRoot.isSelected
+              ? Util.alpha(root.accent, 0.17)
+              : (chipMouse.containsMouse
+                ? Util.alpha(root.foreground, 0.065)
+                : Util.alpha(root.foreground, 0.045)))
+          borderSpec: delegateRoot.isSelected
+            ? Border.flat(Util.alpha(root.accent, 0.58), Math.max(1, Style.normalBorderWidth))
+            : Border.flat(Util.alpha(root.foreground, 0.18), Math.max(1, Style.normalBorderWidth))
+          scale: chipMouse.pressed ? 0.96 : 1.0
+
+          Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+          Behavior on scale {
+            NumberAnimation {
+              duration: Style.duration(140)
+              easing.type: Easing.Bezier
+              easing.bezierCurve: Style.easeOut
+            }
+          }
+
+          Text {
+            id: chipText
+            textFormat: Text.PlainText
+            anchors.centerIn: parent
+            text: String(delegateRoot.modelData.label || "")
+            color: delegateRoot.isSelected ? root.accent : root.foreground
+            opacity: delegateRoot.isSelected ? 1.0 : 0.82
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            font.bold: delegateRoot.isSelected
+          }
+
+          MouseArea {
+            id: chipMouse
+            anchors.fill: parent
+            enabled: root.actionable
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onEntered: root.rowHovered()
+            onClicked: root.changed(String(delegateRoot.modelData.value || ""))
+          }
         }
       }
     }
+  }
+
+  HoverHandler {
+    onHoveredChanged: if (hovered) root.rowHovered()
   }
 }
