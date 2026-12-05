@@ -10,6 +10,28 @@ var FAN_ICON = "󰈐"
 
 // Home Assistant failures, phrased for someone who did not write this plugin.
 var PARSE_ERROR = "Home Assistant sent a response we could not read."
+var TIMEOUT_ERROR = "Home Assistant took too long to respond."
+var OVERSIZE_ERROR = "Home Assistant sent a response larger than the safety limit."
+
+// Parses a Content-Length header into a non-negative byte count, or -1 if
+// absent or malformed.
+function contentLengthBytes(headerValue) {
+  var text = String(headerValue === null || headerValue === undefined ? "" : headerValue).trim()
+  if (!/^\d+$/.test(text)) return -1
+  var n = Number(text)
+  return isFinite(n) ? n : -1
+}
+
+// True when either the declared Content-Length or observed body length crosses
+// the request's response budget.
+function exceedsByteCap(contentLengthHeader, bodyLength, maxBytes) {
+  var cap = Number(maxBytes)
+  if (!isFinite(cap) || cap <= 0) return false
+  var declared = contentLengthBytes(contentLengthHeader)
+  if (declared > cap) return true
+  var seen = Number(bodyLength)
+  return isFinite(seen) && seen > cap
+}
 
 function httpError(status, baseUrl) {
   // Status 0 is XMLHttpRequest's "the request never completed" — a wrong
@@ -445,7 +467,9 @@ function quickUrlPresets() {
 }
 
 if (typeof module !== "undefined") module.exports = {
-  FAN_ICON: FAN_ICON, PARSE_ERROR: PARSE_ERROR, httpError: httpError, barLabel: barLabel, barActive: barActive, barDimmed: barDimmed,
+  FAN_ICON: FAN_ICON, PARSE_ERROR: PARSE_ERROR, TIMEOUT_ERROR: TIMEOUT_ERROR, OVERSIZE_ERROR: OVERSIZE_ERROR,
+  contentLengthBytes: contentLengthBytes, exceedsByteCap: exceedsByteCap,
+  httpError: httpError, barLabel: barLabel, barActive: barActive, barDimmed: barDimmed,
   statusLine: statusLine, heroSubtitle: heroSubtitle, staleMinutes: staleMinutes,
   isFiniteNumber: isFiniteNumber, sections: sections, readings: readings,
   readingText: readingText, readingColorKey: readingColorKey, hvacOptions: hvacOptions,

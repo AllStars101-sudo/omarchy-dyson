@@ -729,3 +729,28 @@ describe("telemetry & setup presentation", () => {
     assert.ok(presets.every(p => p.startsWith("http://")))
   })
 })
+
+describe("response bounds", () => {
+  test("contentLengthBytes parses decimal lengths and rejects invalid headers", () => {
+    assert.equal(View.contentLengthBytes("0"), 0)
+    assert.equal(View.contentLengthBytes(" 4096 "), 4096)
+    assert.equal(View.contentLengthBytes(""), -1)
+    assert.equal(View.contentLengthBytes(null), -1)
+    assert.equal(View.contentLengthBytes(undefined), -1)
+    assert.equal(View.contentLengthBytes("12px"), -1)
+    assert.equal(View.contentLengthBytes("-5"), -1)
+    assert.equal(View.contentLengthBytes("9".repeat(400)), -1)
+  })
+
+  test("exceedsByteCap flags oversized Content-Length or streamed body length", () => {
+    assert.equal(View.exceedsByteCap("100", 50, 1024), false)
+    assert.equal(View.exceedsByteCap("1024", 1024, 1024), false)
+    assert.equal(View.exceedsByteCap("1025", 0, 1024), true)
+    assert.equal(View.exceedsByteCap("", 1025, 1024), true)
+    assert.equal(View.exceedsByteCap(null, 2000, 1024), true)
+    assert.equal(View.exceedsByteCap("9999", 9999, 0), false)
+    assert.equal(View.exceedsByteCap("", NaN, 1024), false)
+    assert.ok(View.TIMEOUT_ERROR.length > 0)
+    assert.ok(View.OVERSIZE_ERROR.length > 0)
+  })
+})

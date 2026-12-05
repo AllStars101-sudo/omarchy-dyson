@@ -4,5 +4,10 @@ import QtQml
 QtObject {
   property var command: []
   property bool running: false
+  property bool stdinEnabled: false
   property QtObject stdout: null
+  signal started()
+  signal exited(int exitCode)
+  function write(data) {}
+  function signal(sig) {}
 }
