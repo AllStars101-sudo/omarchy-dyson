@@ -803,10 +803,23 @@ Ui.Panel {
         else if (k === "s") { root.close(); root.openSettings("connection") }
       }
 
-      Column {
-        id: panelColumn
-        width: parent.width
-        spacing: Style.space(9)
+      // Non-scrollable whenever the panel fits on screen (no scrollbar chrome,
+      // no clipping), while remaining silently reachable if a short display or
+      // expanded diagnostics ever exceed the screen height.
+      Flickable {
+        id: panelFlick
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: panelColumn.implicitHeight
+        clip: contentHeight > height
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+
+        Column {
+          id: panelColumn
+          width: panelFlick.width
+          spacing: Style.space(9)
 
           // ---------- Bespoke Dyson Turbine Hero ----------
           Item {
@@ -1905,6 +1918,7 @@ Ui.Panel {
               }
             }
           }
+        }
       }
     }
   }
