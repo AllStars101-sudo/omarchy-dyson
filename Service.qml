@@ -50,12 +50,15 @@ Item {
 
   function request(method, path, body, onDone, rawText) {
     if (!root.baseUrl || !root.token) return
-    var xhr = new XMLHttpRequest()
-    xhr.open(method, root.baseUrl + path)
+    let reqOrigin = root.baseUrl
+    let xhr = new XMLHttpRequest()
+    xhr.open(method, reqOrigin + path)
     xhr.setRequestHeader("Authorization", "Bearer " + root.token)
     xhr.setRequestHeader("Content-Type", "application/json")
     xhr.onreadystatechange = function() {
       if (xhr.readyState !== XMLHttpRequest.DONE) return
+      // Discard responses from a server the user has since switched away from.
+      if (root.baseUrl !== reqOrigin) return
       if (xhr.status >= 200 && xhr.status < 300) {
         root.lastError = ""
         root.phase = "ready"
@@ -64,7 +67,7 @@ Item {
         try { onDone(JSON.parse(xhr.responseText || "null")) }
         catch (e) { root.fail(View.PARSE_ERROR) }
       } else {
-        root.fail(View.httpError(xhr.status, root.baseUrl))
+        root.fail(View.httpError(xhr.status, reqOrigin))
       }
     }
     xhr.send(body ? JSON.stringify(body) : "")
@@ -124,8 +127,8 @@ Item {
           root.lastError = "Home Assistant could not identify that device"
           return
         }
-        var next = {}
-        for (var key in root.deviceIds) next[key] = root.deviceIds[key]
+        let next = {}
+        for (let key in root.deviceIds) next[key] = root.deviceIds[key]
         next[fanEntity] = id
         root.deviceIds = next
         onId(id)
@@ -192,6 +195,7 @@ Item {
   onBaseUrlChanged: {
     root.token = ""
     root.entityStates = []
+    root.deviceIds = ({})
     root.everLoaded = false
     root.phase = root.baseUrl ? "connecting" : "idle"
     root.lastError = ""

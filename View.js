@@ -52,7 +52,10 @@ function statusLine(m) {
 
   var parts = [m.title]
   if (!m.fanOn) parts.push("off")
-  else if (m.heating) parts.push("heating to " + Math.round(m.targetTemp) + "°C · speed " + m.speed)
+  else if (m.heating) parts.push(
+    (isFiniteNumber(m.targetTemp) ? "heating to " + Math.round(m.targetTemp) + "°C" : "heating")
+    + " · speed " + m.speed
+  )
   else parts.push("on · speed " + m.speed)
   if (isFiniteNumber(m.currentTemp)) parts.push(Number(m.currentTemp).toFixed(1) + "°C")
   if (m.pm25 !== "") parts.push("PM2.5 " + m.pm25 + " µg/m³")
@@ -368,6 +371,79 @@ function connectionStatus(m) {
   return { text: "Not connected.", error: false }
 }
 
+// --- telemetry & setup presentation ---------------------------------------
+
+// Maps Dyson.pm25Band() onto a compact badge label and palette tone.
+function airQualityBadge(band) {
+  if (band === "good") return { label: "Good", tone: "accent" }
+  if (band === "fair") return { label: "Fair", tone: "normal" }
+  if (band === "poor") return { label: "Poor", tone: "warning" }
+  if (band === "bad") return { label: "Bad", tone: "urgent" }
+  return null
+}
+
+// Normalised 0..1 filter life fraction, or -1 when no reading is available.
+function filterFraction(value) {
+  if (!isFiniteNumber(value)) return -1
+  return Math.max(0, Math.min(1, Number(value) / 100))
+}
+
+// Short delta hint beside the heating target slider.
+function tempDeltaLabel(currentTemp, targetTemp) {
+  if (!isFiniteNumber(currentTemp) || !isFiniteNumber(targetTemp)) return ""
+  var diff = Math.round((Number(targetTemp) - Number(currentTemp)) * 10) / 10
+  if (Math.abs(diff) < 0.5) return "At target"
+  if (diff > 0) return "+" + diff.toFixed(1) + "°C to target"
+  return diff.toFixed(1) + "°C over target"
+}
+
+// Relative timestamp for chart hover scrubbing.
+function relativeTimeLabel(msAgo) {
+  if (!isFiniteNumber(msAgo)) return ""
+  var sec = Math.max(0, Math.round(Number(msAgo) / 1000))
+  if (sec < 60) return "now"
+  if (sec < 3600) return Math.round(sec / 60) + "m ago"
+  if (sec < 86400) return Math.round(sec / 3600) + "h ago"
+  return Math.round(sec / 86400) + "d ago"
+}
+
+// Live preview pill for the Bar Display setting.
+function barMetricPreview(metric) {
+  if (metric === "Fan speed") return FAN_ICON + "  7"
+  if (metric === "PM2.5") return FAN_ICON + "  4"
+  return FAN_ICON
+}
+
+// In-panel setup / error card shown when the panel has no working device yet.
+function attentionBanner(m) {
+  if (!m.configured) return {
+    title: "Connect Home Assistant",
+    body: "Enter your Home Assistant address and a long-lived access token to start controlling your Dyson.",
+    action: "Open setup",
+    tab: "connection",
+    error: false
+  }
+  if (m.lastError) return {
+    title: "Connection issue",
+    body: String(m.lastError),
+    action: "Check settings",
+    tab: "connection",
+    error: true
+  }
+  if (m.everLoaded && !m.fanEntity) return {
+    title: "No Dyson found",
+    body: "Connected to Home Assistant, but no hass-dyson fan entities were reported.",
+    action: "Connection settings",
+    tab: "connection",
+    error: false
+  }
+  return null
+}
+
+function quickUrlPresets() {
+  return ["http://homeassistant.local:8123", "http://localhost:8123"]
+}
+
 if (typeof module !== "undefined") module.exports = {
   FAN_ICON: FAN_ICON, PARSE_ERROR: PARSE_ERROR, httpError: httpError, barLabel: barLabel, barActive: barActive, barDimmed: barDimmed,
   statusLine: statusLine, heroSubtitle: heroSubtitle, staleMinutes: staleMinutes,
@@ -378,5 +454,9 @@ if (typeof module !== "undefined") module.exports = {
   details: details, filterLine: filterLine, activeFaultCount: activeFaultCount,
   sleepTimerLabel: sleepTimerLabel,
   deviceOptions: deviceOptions, spinDurationMs: spinDurationMs,
-  placements: placements, connectionStatus: connectionStatus, settingsTab: settingsTab
+  placements: placements, connectionStatus: connectionStatus, settingsTab: settingsTab,
+  airQualityBadge: airQualityBadge, filterFraction: filterFraction,
+  tempDeltaLabel: tempDeltaLabel, relativeTimeLabel: relativeTimeLabel,
+  barMetricPreview: barMetricPreview, attentionBanner: attentionBanner,
+  quickUrlPresets: quickUrlPresets
 }
